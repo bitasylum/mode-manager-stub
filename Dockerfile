@@ -8,7 +8,7 @@ FROM scratch AS library
 # together. hack/build-go-version.sh reads the Go version from this line, so
 # CI and make vulncheck use the Go that builds the image. The builder runs on
 # the build machine's platform and cross-compiles for the target.
-FROM --platform=$BUILDPLATFORM golang:1.26.10@sha256:5c3f3f28a273c9b61698b2d34f18375929790ab1f1d3835d032d21e2b31eae0c AS builder
+FROM --platform=$BUILDPLATFORM golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f AS builder
 ARG TARGETOS
 ARG TARGETARCH
 
@@ -24,7 +24,7 @@ ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} \
     go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /mode-manager-stub ./cmd/mode-manager-stub
 
-FROM gcr.io/distroless/static:nonroot@sha256:516757106de35205efb70b91ba03f6f1298424a0678c603255cf2852a7000087
+FROM gcr.io/distroless/static:nonroot@sha256:18f4cc26c9ffa7f20a359298be7deadac5c607c8e03a02b8119f1a5fc2f82c99
 # GHCR links an image to the repository named here, so the package inherits
 # the repository's access permissions. Its visibility is set separately: a new
 # package is private until made public in its settings.
