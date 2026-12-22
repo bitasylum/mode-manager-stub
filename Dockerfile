@@ -8,7 +8,7 @@ FROM scratch AS library
 # together. hack/build-go-version.sh reads the Go version from this line, so
 # CI and make vulncheck use the Go that builds the image. The builder runs on
 # the build machine's platform and cross-compiles for the target.
-FROM --platform=$BUILDPLATFORM golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f AS builder
+FROM --platform=$BUILDPLATFORM golang:1.26.12@sha256:32e4116251cf38ec753a68834050bf4c973d3fd6678ffc02a0d932d1bcd4b0f3 AS builder
 ARG TARGETOS
 ARG TARGETARCH
 
