@@ -4,6 +4,11 @@ name: Image
 # every push to main as `main` and `sha-<commit>`, and every v<semver> tag on
 # main as its version, for example `0.1.0` and `0.1`. Images from main are
 # development builds. There is no `latest`: the chart pins its version.
+#
+# Each v<semver> tag also publishes the chart, once its image is pushed, to
+# oci://ghcr.io/<owner>/charts/mode-manager-stub, with its version and
+# appVersion set to the tag's, so the chart installs the image built from the
+# same tag.
 on:
   push:
     branches: [main]
@@ -33,6 +38,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # The glob in on.push.tags also matches tags such as v1.2.3+b1, which
+      # aren't valid image tags, so check for a release version first.
+      - name: Check that a release tag is a version
+        if: github.ref_type == 'tag'
+        run: |
+          [[ $GITHUB_REF_NAME =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]] ||
+            { echo "::error::$GITHUB_REF_NAME isn't v<major>.<minor>.<patch>[-<prerelease>]"; exit 1; }
+
       - name: Clone the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -104,3 +117,52 @@ jobs:
           subject-name: ghcr.io/${{ github.repository }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
+
+  chart:
+    # Only after the image job, which checks that the tag is on main, so a
+    # published chart never points at an image that isn't there.
+    needs: image
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    permissions:
+      contents: read
+      packages: write
+    name: Package and push the chart
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Clone the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Go installs the Helm version the Makefile pins.
+      - name: Read the image's Go version
+        id: go
+        run: |
+          version=$(hack/build-go-version.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ steps.go.outputs.version }}
+          cache: false
+
+      # The tag without its v, for example 0.1.0, which is also the image's
+      # tag.
+      - name: Package the chart
+        id: package
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          make helm
+          bin/helm package chart --version "$version" --app-version "$version" \
+            --destination "$RUNNER_TEMP/chart"
+          echo "file=$RUNNER_TEMP/chart/mode-manager-stub-$version.tgz" >> "$GITHUB_OUTPUT"
+
+      - name: Push the chart to GHCR
+        env:
+          CHART: ${{ steps.package.outputs.file }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bin/helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
+          bin/helm push "$CHART" "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts"

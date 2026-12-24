@@ -35,15 +35,43 @@ bound to, `mode-operator-clustermode-writer` when its release is named
 value. That list must include the stub's `clusterMode`, which it does by
 default; otherwise the stub's writes are refused as Forbidden.
 
+Each release publishes the chart to GHCR as an OCI artifact, with the same
+version as the release and its image:
+
 ```sh
 kubectl create namespace mode-manager
 kubectl label namespace mode-manager pod-security.kubernetes.io/enforce=restricted
-helm install mode-manager-stub ./chart --namespace mode-manager \
-  --set image.repository=<registry>/mode-manager-stub --set image.tag=<tag>
+helm install mode-manager-stub oci://ghcr.io/bitasylum/charts/mode-manager-stub \
+  --version <version> --namespace mode-manager
 ```
 
-Build and push the image with
-`make docker-build docker-push IMG=<registry>/mode-manager-stub:<tag>`.
+`<version>` is a release without its `v`, for example `0.1.0`. `helm show
+values oci://ghcr.io/bitasylum/charts/mode-manager-stub --version <version>`
+lists every value, and `helm upgrade` with the same chart reference and
+another `--version` moves to another release. mode-operator's chart is
+published the same way; see its
+[Install](https://github.com/bitasylum/mode-operator#install) section.
+
+**To install a development build instead**, or before the first release,
+install the chart from a checkout and choose an image built from main:
+
+```sh
+helm install mode-manager-stub ./chart --namespace mode-manager \
+  --set image.tag=sha-<commit>
+```
+
+- **Images** are published to `ghcr.io/bitasylum/mode-manager-stub` for
+  amd64 and arm64, with an SBOM and signed build provenance: `main` and
+  `sha-<commit>` from every push to main, and `<version>` and
+  `<major>.<minor>` from each `v<version>` tag on main. There is no `latest`.
+  A chart from a checkout defaults to its appVersion, which only a release
+  has an image for, so set `image.tag` with it. Prefer `sha-<commit>` to
+  `main`, which moves with every push.
+- **Charts** are published only from `v<version>` tags on main, to
+  `oci://ghcr.io/bitasylum/charts/mode-manager-stub`.
+- **Your own build:** `make docker-build docker-push
+  IMG=<registry>/mode-manager-stub:<tag>`, then install with `--set
+  image.repository=<registry>/mode-manager-stub --set image.tag=<tag>`.
 
 | Value | Default | Meaning |
 |---|---|---|
@@ -142,6 +170,19 @@ docker-build` labels the image with the library it was built against, and
 With other kind clusters running, `make test-e2e` needs
 `fs.inotify.max_user_instances` of 512 or more, which it warns about:
 `sudo sysctl fs.inotify.max_user_instances=512`.
+
+## Releasing
+
+Push a `v<major>.<minor>.<patch>` tag on main, one tag at a time, for
+example `git tag v0.1.0 && git push origin v0.1.0`. GitHub runs no workflow
+for a push of more than three tags at once. The Image workflow then publishes
+the image under the version, and after it the chart, with its version and
+appVersion set to the tag's.
+
+GHCR creates a new package as private. After the first release, make the
+`charts/mode-manager-stub` package public, in its Package settings under the
+organization's Packages, or `helm install` fails for anyone who isn't logged
+in. The image package is already public.
 
 ## License
 
